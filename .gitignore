@@ -12,3 +12,5 @@ obj/
 偏好设置.json
 .update-*/
 *.tmp
+更新复查.txt
+更新日志.txt*

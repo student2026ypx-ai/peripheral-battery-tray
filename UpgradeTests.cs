@@ -6,6 +6,44 @@ using PeripheralBattery;
 using System.Web.Script.Serialization;
 class UpgradeTests {
  internal static void Run(Action<bool,string> test,string dir){
+    int attempts=0;
+    var delays=new System.Collections.Generic.List<int>();
+    var messages=new System.Collections.Generic.List<string>();
+    var timeout=new System.Net.WebException("test",System.Net.WebExceptionStatus.Timeout);
+    var request=Releases.WithRetries(()=>{if(++attempts<4)throw timeout;return new byte[]{42};},delays.Add,messages.Add);
+    test(attempts==4 && request[0]==42 && delays.SequenceEqual(new[]{2000,4000,8000}),"three delayed retries recover");
+    test(messages.Count==3 && messages[2].Contains("3/3") && messages[0].Contains("超时"),"retry reason and count");
+    attempts=0;
+    try{Releases.WithRetries(()=>{attempts++;throw new EndOfStreamException();},x=>{},m=>{});}catch(EndOfStreamException){}
+    test(attempts==4,"truncated stream retry cap");
+    attempts=0;
+    try{Releases.WithRetries(()=>{attempts++;throw new InvalidDataException();},x=>{},m=>{});}catch(InvalidDataException){}
+    test(attempts==1,"no retry for integrity failure");
+    test(!Releases.Transient(new UnauthorizedAccessException()) && !Releases.Transient(new System.Net.WebException("test",System.Net.WebExceptionStatus.TrustFailure)),"no retry for permission or certificate failure");
+    test(Releases.Progress(0,500)==0 && Releases.Progress(123,500)==24 && Releases.Progress(500,500)==100,"progress values");
+    test(Releases.RetryMinutes(timeout)==15 && Releases.RetryMinutes(new InvalidDataException())==60,"retry policy");
+    var now=DateTime.UtcNow;
+    var plan=new Preferences{Daily=true,LastCheck=now.Ticks};
+    Releases.SetRetry(now.AddMinutes(15),dir);
+    var when=Releases.ReadRetry(dir);
+    test(when==now.AddMinutes(15) && !Releases.ShouldCheck(plan,when,now.AddMinutes(14)) && Releases.ShouldCheck(plan,when,now.AddMinutes(15)),"persisted recheck overrides daily check");
+    plan.Daily=false;
+    test(!Releases.ShouldCheck(plan,when,now.AddHours(1)),"respect disabled schedule");
+    Releases.SetRetry(DateTime.MinValue,dir);
+    test(Releases.ReadRetry(dir)==DateTime.MinValue,"reset retry");
+    File.Delete(Path.Combine(dir,"更新复查.txt"));
+    Releases.Log("test event",dir);
+    test(File.ReadAllText(Path.Combine(dir,"更新日志.txt")).Contains("test event"),"write diagnostic log");
+    File.Delete(Path.Combine(dir,"更新日志.txt"));
+    bool refused=false;
+    try{Releases.FindPrevious(dir);}catch(InvalidDataException){refused=true;}
+    test(refused,"reject missing backup");
+    string damaged=Directory.CreateDirectory(Path.Combine(dir,".update-abc","backup")).FullName;
+    File.WriteAllText(Path.Combine(damaged,"键鼠电量.exe"),"corrupt");
+    refused=false;
+    try{Releases.FindPrevious(dir);}catch(InvalidDataException){refused=true;}
+    test(refused,"reject corrupt backup");
+    File.Delete(Path.Combine(damaged,"键鼠电量.exe"));Directory.Delete(damaged);Directory.Delete(Path.GetDirectoryName(damaged));
     string path=Path.Combine(dir,"testprefs.json");
     var prefs=Preferences.Load(path);
     test(prefs.Enabled==7 && prefs.Alerts==7 && !prefs.Preview && !prefs.AutoInstall && prefs.Due,"defaults");
@@ -49,9 +87,11 @@ class UpgradeTests {
         archive.CreateEntry("../forbidden");
     }
     data=File.ReadAllBytes(zip);
-    Releases.Extract(data,Releases.Hash(data),new Version(2,0,0,0),from);
+    Releases.Extract(data,Releases.Hash(data),new Version(2,0,1,0),from);
     test(Directory.GetFiles(from).Length==6 && !File.Exists(Path.Combine(dir,"forbidden")),"verified local zip with allowed files only");
     foreach(string f in files)File.Delete(Path.Combine(from,f));
     File.Delete(zip);Directory.Delete(from);
  }
 }
+
+

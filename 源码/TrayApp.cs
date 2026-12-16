@@ -12,7 +12,9 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-#if MOUSE_APP
+#if ALL_APP
+[assembly:AssemblyTitle("键鼠电量")]
+#elif MOUSE_APP
 [assembly:AssemblyTitle("鼠标电量")]
 #elif HEADSET_APP
 [assembly:AssemblyTitle("耳机电量")]
@@ -21,8 +23,8 @@ using Microsoft.Win32;
 #endif
 [assembly:AssemblyProduct("键鼠电量")]
 [assembly:AssemblyDescription("鼠标、键盘和耳机的电量显示")]
-[assembly:AssemblyVersion("1.19.0.0")]
-[assembly:AssemblyFileVersion("1.19.0.0")]
+[assembly:AssemblyVersion("2.0.0.0")]
+[assembly:AssemblyFileVersion("2.0.0.0")]
 
 namespace PeripheralBattery {
     public static class TrayDrawing {
@@ -125,9 +127,10 @@ namespace PeripheralBattery {
         public string DeviceKey;
         public int? LastPercent;
         public DateTime LastSeen;
-        public bool Stale {get{return !State.Percent.HasValue&&LastPercent.HasValue;}}
+        public bool Expired {get{return (State.Percent.HasValue || State.Charging==true) && !SampleAge.Fresh(State.CheckedAt);}}
+        public bool Stale {get{return Expired || (!State.Percent.HasValue&&LastPercent.HasValue);}}
         public int? DisplayPercent {get{return State.Percent??LastPercent;}}
-        public string UnavailableReason {get{return State.Detail;}}
+        public string UnavailableReason {get{return Expired ? "读数已过期" : State.Detail;}}
 
         public void Record(BatteryState reading) {
             if (reading.Kind == "headset" && String.IsNullOrEmpty(reading.DeviceKey)) {
@@ -146,13 +149,14 @@ namespace PeripheralBattery {
     }
     public sealed class DeviceChangeWindow : NativeWindow,IDisposable {
         readonly Action changed;
-        public DeviceChangeWindow(Action changed) {
+        public DeviceChangeWindow(string kind,Action changed) {
             this.changed=changed;
             // A hidden top-level window receives the system's device-tree change broadcasts.
-            CreateHandle(new CreateParams {Caption="PeripheralBattery.DeviceChange."+Program.Kind,Parent=IntPtr.Zero,ExStyle=0x80});
+            CreateHandle(new CreateParams {Caption="PeripheralBattery.DeviceChange."+kind,Parent=IntPtr.Zero,ExStyle=0x80});
         }
         protected override void WndProc(ref Message message) {
             if(message.Msg==0x0219&&(message.WParam.ToInt64()==7||message.WParam.ToInt64()==0x8000||message.WParam.ToInt64()==0x8004))changed();
+            if(message.Msg==0x218 && (message.WParam.ToInt64()==18 || message.WParam.ToInt64()==7))changed();
             base.WndProc(ref message);
         }
         public void Dispose() {DestroyHandle();}
@@ -178,11 +182,10 @@ namespace PeripheralBattery {
     public sealed class TrayContext : ApplicationContext {
         readonly Control dispatcher=new Control();
         // Preserve the two existing Windows notification area IDs when falling back.
-        readonly NotifyIcon[] icons=new NotifyIcon[Program.DeviceIndex+1];
-        NotifyIcon ActiveIcon {get{return icons[Program.DeviceIndex];}}
-        readonly DeviceView view=new DeviceView {
-            State=new BatteryState {Kind=Program.Kind,Name=Program.DefaultName,Detail="正在读取…"}
-        };
+        readonly MonitorSettings settings;
+        readonly NotifyIcon[] icons;
+        NotifyIcon ActiveIcon {get{return icons[settings.DeviceIndex];}}
+        readonly DeviceView view=new DeviceView();
         readonly ContextMenuStrip menu=new ContextMenuStrip();
         readonly TaskbarBatteryDisplay display;
         readonly ToolStripMenuItem menuLine=new ToolStripMenuItem {Enabled=false};
@@ -190,53 +193,63 @@ namespace PeripheralBattery {
         readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
         readonly System.Windows.Forms.Timer deviceChangeTimer=new System.Windows.Forms.Timer();
         readonly DeviceChangeWindow deviceChanges;
-#if KEYBOARD_APP
+
         readonly KeyboardBatteryEvents keyboardEvents;
-#endif
+
         readonly EventWaitHandle refreshEvent;
         readonly RegisteredWaitHandle refreshWait;
-        readonly LowBatteryAlerts lowBatteryAlerts = new LowBatteryAlerts(Path.ChangeExtension(Program.StatusPath, ".low-battery.txt"));
+        readonly LowBatteryAlerts lowBatteryAlerts;
         DeviceBatteryPanel statusForm;
-        LowBatteryPopup lowBatteryPopup;
+        static LowBatteryPopup lowBatteryPopup;
         int busy;
-        bool readingForced, forcePending;
-        public TrayContext() {
+        bool forcePending;
+        internal int Index {get{return settings.DeviceIndex;}}
+        internal TrayContext(MonitorSettings config) {
+            settings=config;
+            icons=new NotifyIcon[settings.DeviceIndex+1];
+            view.State=new BatteryState {Kind=settings.Kind,Name=settings.Label,Detail="正在读取…"};
+            lowBatteryAlerts=new LowBatteryAlerts(Path.ChangeExtension(settings.StatusPath, ".low-battery.txt"));
             dispatcher.CreateControl();var ignored=dispatcher.Handle;
             LoadLastReading();
-            menuLine.Text=Program.Label+"：正在读取";
+            menuLine.Text=settings.Label+"：正在读取";
             menu.Items.Add(menuLine);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("查看电量",null,delegate{ShowStatus();});
+            menu.Items.Add("设备与设置",null,delegate{SettingsWindow.Open(0);});
             menu.Items.Add("立即刷新",null,delegate{RefreshReadings();});
             startItem.CheckOnClick=false;startItem.Click+=delegate {
                 try {Startup.Enabled=!Startup.Enabled;startItem.Checked=Startup.Enabled;}
                 catch(Exception error) {MessageBox.Show("未能修改开机启动："+error.Message,"键鼠电量");}
             };
             menu.Items.Add(startItem);menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("退出",null,delegate{ExitThread();});
+            menu.Items.Add("退出此项",null,delegate{ExitThread();});
+            menu.Items.Add("退出全部",null,delegate{MonitorHost.Current.Shutdown();});
             menu.Opening+=delegate {startItem.Checked=Startup.Enabled;};
             for(int i=0;i<icons.Length;i++) icons[i]=new NotifyIcon();
             ActiveIcon.ContextMenuStrip=menu;
-            ActiveIcon.Icon=TrayDrawing.Create(Program.Kind,view.DisplayPercent,view.Stale);
-            ActiveIcon.Text=Program.Label+"电量 · 正在读取";
+            ActiveIcon.Icon=TrayDrawing.Create(settings.Kind,view.DisplayPercent,view.Stale);
+            ActiveIcon.Text=settings.Label+"电量 · 正在读取";
             ActiveIcon.MouseClick+=delegate(object sender,MouseEventArgs e) {
                 if(e.Button==MouseButtons.Left) ShowStatus();
             };
-            display=new TaskbarBatteryDisplay(Program.Kind,menu,ShowStatus,delegate(bool fallback){ActiveIcon.Visible=fallback;});
+            display=new TaskbarBatteryDisplay(settings.Kind,menu,ShowStatus,delegate(bool fallback){ActiveIcon.Visible=fallback;});
             display.PlacementChanged+=SaveStatus;
             display.SetReading(view.DisplayPercent,view.Stale,ActiveIcon.Text);
-            refreshEvent=new EventWaitHandle(false,EventResetMode.AutoReset,BatteryRefresh.EventName(Program.Kind));
+            refreshEvent=new EventWaitHandle(false,EventResetMode.AutoReset,BatteryRefresh.EventName(settings.Kind));
             refreshWait=ThreadPool.RegisterWaitForSingleObject(refreshEvent,delegate {if(!dispatcher.IsDisposed) try {dispatcher.BeginInvoke((Action)RefreshReadings);}catch(InvalidOperationException){}},null,-1,false);
-            timer.Interval=Program.RefreshSeconds*1000;timer.Tick+=delegate{RefreshReadings(false);};timer.Start();
+            timer.Interval=settings.RefreshSeconds*1000;timer.Tick+=delegate{
+                if (displayedExpired != view.Expired) { ApplyReading(view.State); SaveStatus(); }
+                RefreshReadings(false);
+            };timer.Start();
             deviceChangeTimer.Interval=1500;
             deviceChangeTimer.Tick+=delegate {
                 if(Interlocked.CompareExchange(ref busy,0,0)!=0)return;
-                deviceChangeTimer.Stop();RefreshReadings();
+                deviceChangeTimer.Stop();if(keyboardEvents!=null)keyboardEvents.Rescan();RefreshReadings();
             };
-            deviceChanges=new DeviceChangeWindow(ScheduleDeviceRefresh);
-#if KEYBOARD_APP
-            keyboardEvents=new KeyboardBatteryEvents(ScheduleDeviceRefresh);
-#endif
+            deviceChanges=new DeviceChangeWindow(settings.Kind,ScheduleDeviceRefresh);
+
+            if(settings.Kind=="keyboard") keyboardEvents=new KeyboardBatteryEvents(ScheduleDeviceRefresh);
+
             SaveStatus();
             RefreshReadings();
         }
@@ -248,24 +261,24 @@ namespace PeripheralBattery {
         void RefreshReadings() {RefreshReadings(true);}
         void RefreshReadings(bool force) {
             if(Interlocked.Exchange(ref busy,1)!=0) {
-                if(force&&!readingForced)forcePending=true;
+                if(force)forcePending=true;
                 return;
             }
-            readingForced=force;
+            
             ThreadPool.QueueUserWorkItem(delegate {
                 BatteryState state;
-                try {state=Program.ReadBattery(force);}
+                try {state=settings.ReadBattery(force);}
                 catch(Exception error) {
-                    state=new BatteryState {Kind=Program.Kind,Name=Program.DefaultName,Detail="读取失败："+error.Message};
+                    state=new BatteryState {Kind=settings.Kind,Name=settings.Label,Detail="读取失败："+error.Message};
                 }
                 if(dispatcher.IsDisposed) return;
                 try {dispatcher.BeginInvoke((Action)delegate {
                     try {
-                        if (!ReferenceEquals(state, view.State)) {
+                        if (!ReferenceEquals(state, view.State) && (force || !MonitorSettings.SameOffline(state,view.State))) {
                             ApplyReading(state);
                             SaveStatus();
                         }
-                        lowBatteryAlerts.Observe(state, ShowLowBattery);
+                        if(Preferences.Current.Warns(Index))lowBatteryAlerts.Observe(state, ShowLowBattery);
                     } finally {
                         Interlocked.Exchange(ref busy,0);
                         if(forcePending) {forcePending=false;RefreshReadings();}
@@ -273,13 +286,15 @@ namespace PeripheralBattery {
                 });} catch(InvalidOperationException) {Interlocked.Exchange(ref busy,0);}
             });
         }
+        bool displayedExpired;
         void ApplyReading(BatteryState state) {
             view.Record(state);
+            displayedExpired = view.Expired;
 
             string value=view.DisplayPercent.HasValue?(state.Estimated && !view.Stale?"约 ":"")+view.DisplayPercent+"%":"未读到电量";
-            string hint=Program.Label+" · "+state.Name+" · "+value;
-            bool charging=state.Charging==true;
-            if(view.Stale) hint+="（上次读数 "+view.LastSeen.ToString("HH:mm")+"，"+view.UnavailableReason+"）";
+            string hint=settings.Label+" · "+state.Name+" · "+value;
+            bool charging=state.Charging==true && !displayedExpired;
+            if(view.Stale) hint+="（"+(view.LastPercent.HasValue?"上次读数 "+SampleAge.Label(view.LastSeen)+"，":"")+view.UnavailableReason+"）";
             if(charging) hint+=" · 充电中";
             else if(!view.Stale&&!state.Percent.HasValue) hint+=" · "+state.Detail;
 
@@ -292,18 +307,24 @@ namespace PeripheralBattery {
         }
         bool ShowLowBattery(BatteryState state) {
             if (lowBatteryPopup != null && !lowBatteryPopup.IsDisposed) return false;
-            lowBatteryPopup = LowBatteryPopup.TryShow(state, Program.Label);
+            lowBatteryPopup = LowBatteryPopup.TryShow(state, settings.Label);
             return lowBatteryPopup != null;
         }
         void SaveStatus() {
             try {
-                var snapshot=new {updatedAt=DateTime.Now.ToString("o"),refreshSeconds=Program.RefreshSeconds,autostart=Startup.Enabled,display=display.Describe(),
+                var snapshot=new {updatedAt=DateTime.Now.ToString("o"),refreshSeconds=settings.RefreshSeconds,autostart=Startup.Enabled,display=display.Describe(),
                     tray=ActiveIcon.Visible?new[]{TrayDiagnostics.Inspect(ActiveIcon)}:new object[0],
-                    devices=new[]{new {kind=view.State.Kind,name=view.State.Name,percent=view.State.Percent,lastPercent=view.LastPercent,
-                        stale=view.Stale,charging=view.State.Charging,estimated=view.State.Estimated,connection=view.State.Connection,detail=view.State.Detail,deviceKey=view.DeviceKey,
+                    devices=new[]{new {kind=view.State.Kind,name=view.State.Name,percent=view.Expired?null:view.State.Percent,lastPercent=view.LastPercent,
+                        checkedAt=view.State.CheckedAt.ToString("o"),stale=view.Stale,charging=view.Expired?null:view.State.Charging,estimated=view.State.Estimated,connection=view.State.Connection,detail=view.UnavailableReason,deviceKey=view.Expired?null:view.DeviceKey,
                         lastSeen=view.LastSeen==DateTime.MinValue?null:view.LastSeen.ToString("o"),trayTooltip=ActiveIcon.Text}}};
-                File.WriteAllText(Program.StatusPath,new JavaScriptSerializer().Serialize(snapshot),System.Text.Encoding.UTF8);
+                WriteSnapshot(settings.StatusPath,new JavaScriptSerializer().Serialize(snapshot));
             } catch(IOException){} catch(UnauthorizedAccessException){}
+        }
+        internal static void WriteSnapshot(string path,string data) {
+            string pending=path+".tmp";
+            File.WriteAllText(pending,data,System.Text.Encoding.UTF8);
+            if(File.Exists(path)) File.Replace(pending,path,null);
+            else File.Move(pending,path);
         }
         void ShowStatus() {
             Rectangle anchor=new Rectangle(Cursor.Position,new Size(1,1));
@@ -318,35 +339,30 @@ namespace PeripheralBattery {
             RefreshReadings();
         }
         void LoadLastReading() {
-            try {
-                if(!File.Exists(Program.StatusPath)||new FileInfo(Program.StatusPath).Length>65536) return;
-                var data=new JavaScriptSerializer().Deserialize<ReadingCache>(File.ReadAllText(Program.StatusPath));
-                if(data==null||data.devices==null) return;
-                foreach(var previous in data.devices) {
-                    if(previous.kind!=Program.Kind||!previous.lastPercent.HasValue||previous.lastPercent<0||previous.lastPercent>100)continue;
-                    if(previous.kind!="headset"||String.IsNullOrEmpty(previous.deviceKey))continue;
-                    DateTime seen;if(!DateTime.TryParse(previous.lastSeen,out seen))continue;
-                    view.DeviceKey=previous.deviceKey;
-                    view.LastPercent=previous.lastPercent;view.LastSeen=seen;
-                    if(!String.IsNullOrEmpty(previous.name))view.State.Name=previous.name;
-                }
-            }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}catch(InvalidOperationException){}
+            if(settings.Kind!="headset")return;
+            var previous=PanelReadings.ReadSnapshot(settings.StatusPath,settings.Kind);
+            if(previous==null || !previous.lastPercent.HasValue || String.IsNullOrEmpty(previous.deviceKey))return;
+            DateTime seen;if(!DateTime.TryParse(previous.lastSeen,out seen) || seen>DateTime.Now.AddSeconds(5))return;
+            view.DeviceKey=previous.deviceKey;
+            view.LastPercent=previous.lastPercent;view.LastSeen=seen;
+            view.State.Name=previous.name;
+
         }
         protected override void ExitThreadCore() {
             timer.Stop();timer.Dispose();refreshWait.Unregister(null);refreshEvent.Dispose();
             deviceChangeTimer.Stop();
             deviceChanges.Dispose();
-#if KEYBOARD_APP
-            keyboardEvents.Dispose();
-#endif
+
+            if(keyboardEvents!=null) keyboardEvents.Dispose();
+
             deviceChangeTimer.Dispose();
-            if (lowBatteryPopup != null) lowBatteryPopup.Dispose();
+            if (lowBatteryPopup != null && lowBatteryPopup.IsDisposed) lowBatteryPopup=null;
             foreach(var icon in icons) {icon.Visible=false;var graphic=icon.Icon;icon.Dispose();if(graphic!=null)graphic.Dispose();}
             display.Dispose();menu.Dispose();if(statusForm!=null)statusForm.Dispose();dispatcher.Dispose();base.ExitThreadCore();
         }
     }
-    public sealed class ReadingCache {public List<CachedDevice> devices {get;set;}}
     public sealed class CachedDevice {
+        public string checkedAt {get;set;}
         public string kind {get;set;}
         public string name {get;set;}
         public bool estimated {get;set;}
@@ -358,49 +374,5 @@ namespace PeripheralBattery {
         public string lastSeen {get;set;}
         public string deviceKey {get;set;}
     }
-    static class Program {
-#if MOUSE_APP
-        public const string Kind="mouse";
-        public const string Label="鼠标";
-        public const string DefaultName="鼠标";
-        public const int DeviceIndex=0;
-#elif KEYBOARD_APP
-        public const string Kind="keyboard";
-        public const string Label="键盘";
-        public const string DefaultName="键盘";
-        public const int DeviceIndex=1;
-#elif HEADSET_APP
-        public const string Kind="headset";
-        public const string Label="耳机";
-        public const string DefaultName=BluetoothHeadsetBattery.DefaultName;
-        public const int DeviceIndex=2;
-#else
-#error Select a device for the battery display executable.
-#endif
-#if HEADSET_APP
-        public const int RefreshSeconds=5;
-#else
-        public const int RefreshSeconds=5;
-        static readonly InputBatteryMonitor InputMonitor = new InputBatteryMonitor(Kind);
-#endif
-        public static string StatusPath {get{return Path.Combine(AppDomain.CurrentDomain.BaseDirectory,Label+"电量状态.json");}}
-        public static BatteryState ReadBattery(bool force) {
-#if HEADSET_APP
-            return BluetoothHeadsetBattery.Read(force);
-#else
-            return InputMonitor.Read(force);
-#endif
-        }
-        [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
-        [STAThread] static void Main(string[] args) {
-            SetProcessDPIAware();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-            if(args.Contains("--enable-autostart")) Startup.Enabled=true;
-            if(args.Contains("--disable-autostart")) {Startup.Enabled=false;return;}
-            bool created;
-            using(var mutex=new Mutex(true,@"Local\PeripheralBatteryTray.Instance."+Kind,out created)) {
-                if(!created) {BatteryRefresh.Request(Kind);return;}
-                Application.Run(new TrayContext());
-            }
-        }
-    }
 }
+

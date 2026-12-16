@@ -49,7 +49,6 @@ namespace PeripheralBattery {
         public static readonly string[] Kinds = { "mouse", "keyboard", "headset" };
         public static readonly string[] Labels = { "鼠标", "键盘", "耳机" };
         readonly CachedDevice[] lastGood = new CachedDevice[Kinds.Length];
-        readonly JavaScriptSerializer serializer = new JavaScriptSerializer { MaxJsonLength = 65536, RecursionLimit = 20 };
         readonly string directory;
         readonly Func<string, bool> isRunning;
 
@@ -63,17 +62,35 @@ namespace PeripheralBattery {
             return Present(lastGood[index], label, isRunning(kind));
         }
 
-        CachedDevice ReadSnapshot(string file, string kind) {
+        internal static CachedDevice ReadSnapshot(string file, string kind) {
+            var serializer = new JavaScriptSerializer { MaxJsonLength = 65536, RecursionLimit = 20 };
             try {
                 using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 using (var reader = new StreamReader(stream)) {
                     if (stream.Length > serializer.MaxJsonLength) return null;
-                    var snapshot = serializer.Deserialize<ReadingCache>(reader.ReadToEnd());
-                    if (snapshot != null && snapshot.devices != null)
-                        foreach (var entry in snapshot.devices)
-                            if (entry != null && entry.kind == kind && !String.IsNullOrWhiteSpace(entry.name)) return entry;
+                    // Decode as plain values first. Typed conversion accepts strings and can throw
+                    // generic exceptions on integer overflow in .NET Framework.
+                    var root = serializer.DeserializeObject(reader.ReadToEnd()) as System.Collections.IDictionary;
+                    var items = root == null ? null : root["devices"] as object[];
+                    if (items == null || items.Length != 1) return null;
+                    var row = items[0] as System.Collections.IDictionary;
+                    if (row == null || row["kind"] as string != kind || String.IsNullOrWhiteSpace(row["name"] as string)) return null;
+                    foreach (string field in new[]{"percent","lastPercent"}) {
+                        object n = row[field];
+                        if (n != null && (!(n is int) || (int)n < 0 || (int)n > 100)) return null;
+                    }
+                    foreach (string field in new[]{"stale","estimated","charging"})
+                        if (row[field] != null && !(row[field] is bool)) return null;
+                    return new CachedDevice {
+                        kind=kind, name=(string)row["name"], deviceKey=row["deviceKey"] as string,
+                        percent=(int?)row["percent"], lastPercent=(int?)row["lastPercent"],
+                        stale=(bool?)row["stale"] ?? false, charging=(bool?)row["charging"],
+                        estimated=(bool?)row["estimated"] ?? false, detail=row["detail"] as string,
+                        lastSeen=row["lastSeen"] as string, checkedAt=row["checkedAt"] as string
+                    };
                 }
             } catch (IOException) {} catch (UnauthorizedAccessException) {} catch (ArgumentException) {} catch (InvalidOperationException) {}
+              catch (FormatException) {} catch (OverflowException) {}
             return null;
         }
 
@@ -85,12 +102,19 @@ namespace PeripheralBattery {
                 result.Detail = running ? "正在读取…" : "监测未运行";
                 return result;
             }
-            if (running && !String.IsNullOrWhiteSpace(device.deviceKey)) {
-                result.DeviceKey = device.deviceKey;
-            }
             DateTime when;
-            string time = DateTime.TryParse(device.lastSeen, out when) ? when.ToString("HH:mm") : null;
+            string time = DateTime.TryParse(device.lastSeen, out when) ? SampleAge.Label(when) : null;
             int? current = Valid(device.percent);
+            DateTime sampled;
+            bool expired = (current.HasValue || device.charging == true) &&
+                (!DateTime.TryParse(current.HasValue ? device.lastSeen : device.checkedAt, out sampled) || !SampleAge.Fresh(sampled));
+            if (running && expired) {
+                result.Percent = current ?? Valid(device.lastPercent);
+                result.Stale = true;
+                result.Detail = "读数已过期" + (time == null ? "" : " · 上次 " + time);
+                return result;
+            }
+            if (running && !String.IsNullOrWhiteSpace(device.deviceKey)) result.DeviceKey = device.deviceKey;
             result.Percent = running && !device.stale ? current : null;
             result.Charging = running && !device.stale && device.charging == true;
             if (result.Percent.HasValue || result.Charging) {
@@ -103,6 +127,7 @@ namespace PeripheralBattery {
             result.Stale = result.Percent.HasValue;
             if (!running) result.Detail = "监测已停止";
             else if (device.detail == "耳机未连接" || (device.detail ?? "").StartsWith("未检测到外接", StringComparison.Ordinal)) result.Detail = "未连接";
+            else if (device.detail == "读数已过期") result.Detail = device.detail;
             else if (result.Stale) result.Detail = "暂未读到电量";
             else result.Detail = String.IsNullOrWhiteSpace(device.detail) ? "暂未读到电量" : device.detail;
             if (result.Stale) result.Detail += time == null ? " · 上次读数" : " · 上次 " + time;
@@ -192,6 +217,9 @@ namespace PeripheralBattery {
             valueFont = new Font("Segoe UI", Px(30), FontStyle.Bold, GraphicsUnit.Pixel);
             batteryTab = MakeTab("batteryTab", "设备电量", 20, 0, false);
             controlsTab = MakeTab("controlsTab", "快捷控制", 121, 1, true);
+            var settingsButton = MakeTab("settingsTab", "设备与设置", 278, 2, false);
+            settingsButton.Width=Px(116); settingsButton.Region=null;
+            settingsButton.BackColor=Surface;settingsButton.ForeColor=Color.FromArgb(27,82,159);
             refresh = new Button {
                 Name = "refreshAll", Text = "刷新全部", AccessibleName = "刷新全部", TabIndex = 0,
                 Bounds = Box(287, 0, 87, 29), Font = buttonFont, Cursor = Cursors.Hand,
@@ -253,7 +281,7 @@ namespace PeripheralBattery {
             button.FlatAppearance.MouseOverBackColor = Color.FromArgb(233, 241, 249);
             button.FlatAppearance.MouseDownBackColor = Color.FromArgb(215, 230, 248);
             using (var outline = TrayDrawing.RoundedRect(0, 0, button.Width, button.Height, Px(8))) button.Region = new Region(outline);
-            button.Click += delegate { SelectPage(controls); };
+            button.Click += delegate { if(id=="settingsTab"){Close(); SettingsWindow.Open(0);}else SelectPage(controls); };
             Controls.Add(button);
             return button;
         }
@@ -405,3 +433,5 @@ namespace PeripheralBattery {
         }
     }
 }
+
+

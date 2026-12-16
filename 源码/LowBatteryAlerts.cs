@@ -9,9 +9,19 @@ using System.Threading;
 using System.Windows.Forms;
 
 namespace PeripheralBattery {
-    sealed class LowBatteryAlerts {
+    static class SampleAge {
         // USB scans may reuse a sample for two minutes while the device is still present.
         static readonly TimeSpan MaxSampleAge = TimeSpan.FromMinutes(3);
+        public static bool Fresh(DateTime at) {
+            var age = DateTime.UtcNow - at.ToUniversalTime();
+            return age >= TimeSpan.FromSeconds(-5) && age <= MaxSampleAge;
+        }
+        public static string Label(DateTime at) {
+            return at.ToString(at.Date == DateTime.Today ? "HH:mm" : "MM-dd HH:mm");
+        }
+    }
+
+    sealed class LowBatteryAlerts {
         readonly string path;
         readonly HashSet<string> alerted = new HashSet<string>(StringComparer.Ordinal);
 
@@ -24,16 +34,23 @@ namespace PeripheralBattery {
         }
 
         public void Observe(BatteryState reading, Func<BatteryState, bool> show) {
-            if (String.IsNullOrWhiteSpace(reading.DeviceKey) || DateTime.Now - reading.CheckedAt > MaxSampleAge) return;
+            if (String.IsNullOrWhiteSpace(reading.DeviceKey) || !SampleAge.Fresh(reading.CheckedAt)) return;
             BatteryBand band = BatteryColors.Band(reading.Percent, false);
             if (band == BatteryBand.Unknown) return;
 
             string key = reading.DeviceKey;
-            if (band == BatteryBand.Red) {
-                if (!alerted.Contains(key) && show(reading) && alerted.Add(key)) Save();
-            } else if (alerted.Remove(key)) {
-                Save();
+            string critical = "critical:" + key;
+            if (reading.Percent >= 25) {
+                bool changed = alerted.Remove(key);
+                if (alerted.Remove(critical) || changed) Save();
+                return;
             }
+            if (reading.Charging == true || band != BatteryBand.Red) return;
+            bool urgent = reading.Percent < 10;
+            if (alerted.Contains(urgent ? critical : key) || !show(reading)) return;
+            alerted.Add(key);
+            if (urgent) alerted.Add(critical);
+            Save();
         }
 
         void Save() {

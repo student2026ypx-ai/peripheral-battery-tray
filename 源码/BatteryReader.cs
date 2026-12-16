@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -240,6 +240,27 @@ namespace PeripheralBattery {
         }
     }
 
+    // Only share immutable enumeration metadata. Battery reports and open HID handles stay device-local.
+    internal sealed class InputInventory {
+        readonly object sync=new object();
+        readonly Func<List<HidInfo>> scan;
+        readonly Func<int> ticks;
+        List<HidInfo> devices;
+        int captured;
+        internal static readonly InputInventory Shared=new InputInventory(HidNative.Enumerate,()=>Environment.TickCount);
+        internal InputInventory(Func<List<HidInfo>> scan,Func<int> ticks) {this.scan=scan;this.ticks=ticks;}
+        internal List<HidInfo> Read(bool force) {
+            lock(sync) {
+                uint age=unchecked((uint)(ticks()-captured));
+                if(devices==null || age >= (force?500u:30000u)) {
+                    devices=scan();
+                    captured=ticks();
+                }
+                return devices;
+            }
+        }
+    }
+
     internal sealed class InputBatteryMonitor {
         readonly string kind;
         readonly TimeSpan batteryInterval = TimeSpan.FromMinutes(2);
@@ -251,7 +272,7 @@ namespace PeripheralBattery {
         public InputBatteryMonitor(string kind) { this.kind = kind; }
 
         public BatteryState Read(bool force) {
-            var devices = HidNative.Enumerate();
+            var devices = InputInventory.Shared.Read(force);
             var groups = BatteryReader.UsbGroups(devices, kind);
             var interfaces = groups.SelectMany(group => group.Select(info => info.Path))
                 .OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray();
@@ -268,3 +289,4 @@ namespace PeripheralBattery {
         }
     }
 }
+

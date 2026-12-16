@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -20,7 +20,16 @@ namespace PeripheralBattery {
         public Rectangle Taskbar,NotificationArea;
         public int SmallIcon,DisplaySize,Gap,RightPadding;
         int FirstLeft {get{return NotificationArea.Left-RightPadding-DisplayCount*DisplaySize-(DisplayCount-1)*Gap;}}
+        static TaskbarPlacement recent;
+        static int lastCheck;
         public static TaskbarPlacement Read() {
+            int now=Environment.TickCount;
+            if(recent==null || unchecked((uint)(now-lastCheck))>=200) {
+                recent=ReadWindows();lastCheck=now;
+            }
+            return recent;
+        }
+        static TaskbarPlacement ReadWindows() {
             var result=new TaskbarPlacement();
             result.SmallIcon=Math.Max(16,SystemInformation.SmallIconSize.Width);
             result.DisplaySize=result.SmallIcon*2;result.Gap=Math.Max(6,result.SmallIcon*3/8);result.RightPadding=Math.Max(8,result.SmallIcon/2);
@@ -46,6 +55,11 @@ namespace PeripheralBattery {
         }
         public Rectangle BoundsFor(string kind) {
             int index=kind=="headset"?2:kind=="keyboard"?1:0;
+            if(MonitorHost.Current!=null && MonitorHost.Current.Full){
+                int slot=2;
+                for(int i=2;i>index;i--)if(MonitorHost.Current.Owns(i))slot--;
+                index=slot;
+            }
             return new Rectangle(FirstLeft+index*(DisplaySize+Gap),
                 Taskbar.Top+(Taskbar.Height-DisplaySize)/2,DisplaySize,DisplaySize);
         }
@@ -77,7 +91,7 @@ namespace PeripheralBattery {
         public event Action PlacementChanged;
         public TaskbarBatteryDisplay(string kind,ContextMenuStrip menu,Action showDetails,Action<bool> setFallback) {
             this.kind=kind;this.setFallback=setFallback;
-            Text=kind=="mouse"?"游戏鼠标电量显示":Program.Label+"电量显示";
+            Text=kind=="mouse"?"游戏鼠标电量显示":(kind=="keyboard"?"键盘":"耳机")+"电量显示";
             FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;AutoScaleMode=AutoScaleMode.None;
             StartPosition=FormStartPosition.Manual;AccessibleName=Text;
             MouseUp+=delegate(object sender,MouseEventArgs e) {
@@ -142,3 +156,5 @@ namespace PeripheralBattery {
         }
     }
 }
+
+

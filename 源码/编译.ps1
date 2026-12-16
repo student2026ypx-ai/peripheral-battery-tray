@@ -24,20 +24,19 @@ $batterySources = @(
     'KeyboardProtocol.cs', 'KeyboardBatteryEvents.cs', 'KeyboardLighting.cs', 'BluetoothInputBattery.cs',
     'BluetoothHeadsetBattery.cs', 'WindowsAudioOutputs.cs', 'WindowsSystemVolume.cs', 'WindowsQuickAudio.cs', 'PeripheralControls.cs',
     'BluetoothHeadsetProtocols.cs', 'BluetoothHeadsetFrames.cs', 'SupplementalHeadsetFrames.cs', 'BluetoothHeadsetLowEnergy.cs', 'RfcommBatteryLink.cs',
-    'DeviceBatteryPanel.cs', 'QuickControlPage.cs', 'TrayApp.cs', 'TaskbarDisplay.cs', 'LowBatteryAlerts.cs', 'Startup.cs'
+    'DeviceBatteryPanel.cs', 'QuickControlPage.cs', 'TrayApp.cs', 'TaskbarDisplay.cs', 'LowBatteryAlerts.cs', 'Startup.cs','Launcher.cs','Preferences.cs','SettingsWindow.cs','Releases.cs'
 ) | ForEach-Object { Join-Path $batterySourceDirectory $_ }
 $batteryTargets = @(
+    @{Name='键鼠电量.exe'; Define='ALL_APP'}
     @{Name='鼠标电量.exe'; Define='MOUSE_APP'}
     @{Name='键盘电量.exe'; Define='KEYBOARD_APP'}
     @{Name='耳机电量.exe'; Define='HEADSET_APP'}
 )
 foreach ($batteryTarget in $batteryTargets) {
     $batteryOutputExe = Join-Path $batteryOutputDirectory $batteryTarget.Name
-    & $batteryCompiler /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ "/define:$($batteryTarget.Define)" "/out:$batteryOutputExe" /r:System.Core.dll /r:Microsoft.CSharp.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll @batteryWinRtReferences @batterySources
+    & $batteryCompiler /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ "/define:$($batteryTarget.Define)" "/out:$batteryOutputExe" /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Core.dll /r:Microsoft.CSharp.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll @batteryWinRtReferences @batterySources
     if ($LASTEXITCODE -ne 0) { throw "生成 $($batteryTarget.Name) 失败，请检查编译信息。" }
     Write-Output "已生成：$batteryOutputExe"
 }
-$batteryLauncherExe = Join-Path $batteryOutputDirectory '键鼠电量.exe'
-& $batteryCompiler /nologo /target:winexe /platform:x64 /optimize+ "/out:$batteryLauncherExe" /r:System.Core.dll /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll (Join-Path $batterySourceDirectory 'Launcher.cs') $batteryStartupSource
-if ($LASTEXITCODE -ne 0) { throw '启动器编译失败。' }
-Write-Output "已生成：$batteryLauncherExe"
+
+

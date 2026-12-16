@@ -23,8 +23,8 @@ using Microsoft.Win32;
 #endif
 [assembly:AssemblyProduct("键鼠电量")]
 [assembly:AssemblyDescription("鼠标、键盘和耳机的电量显示")]
-[assembly:AssemblyVersion("2.0.0.0")]
-[assembly:AssemblyFileVersion("2.0.0.0")]
+[assembly:AssemblyVersion("2.0.1.0")]
+[assembly:AssemblyFileVersion("2.0.1.0")]
 
 namespace PeripheralBattery {
     public static class TrayDrawing {
@@ -375,4 +375,5 @@ namespace PeripheralBattery {
         public string deviceKey {get;set;}
     }
 }
+
 

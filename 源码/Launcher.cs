@@ -69,7 +69,7 @@ namespace PeripheralBattery {
 
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [STAThread] static int Main(string[] args) {
-            if(args.Length==4 && args[0]=="--apply-release")return Releases.Apply(args);
+            if(args.Length==4 && (args[0]=="--apply-release" || args[0]=="--restore-release"))return Releases.Apply(args);
             SetProcessDPIAware();
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -92,7 +92,7 @@ namespace PeripheralBattery {
                     host.Add(0);
 #endif
                     if(host.HasMonitors) {
-                        Log("v2.0 已启动，进程 "+System.Diagnostics.Process.GetCurrentProcess().Id);
+                        Log("v"+Releases.VersionLabel+" 已启动，进程 "+System.Diagnostics.Process.GetCurrentProcess().Id);
                         if(host.Full)Releases.Start();
                         Application.Run(host);
                     }
@@ -106,6 +106,7 @@ namespace PeripheralBattery {
         }
     }
 }
+
 
 
 

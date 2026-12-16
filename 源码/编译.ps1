@@ -24,7 +24,7 @@ $batterySources = @(
     'KeyboardProtocol.cs', 'KeyboardBatteryEvents.cs', 'KeyboardLighting.cs', 'BluetoothInputBattery.cs',
     'BluetoothHeadsetBattery.cs', 'WindowsAudioOutputs.cs', 'WindowsSystemVolume.cs', 'WindowsQuickAudio.cs', 'PeripheralControls.cs',
     'BluetoothHeadsetProtocols.cs', 'BluetoothHeadsetFrames.cs', 'SupplementalHeadsetFrames.cs', 'BluetoothHeadsetLowEnergy.cs', 'RfcommBatteryLink.cs',
-    'DeviceBatteryPanel.cs', 'QuickControlPage.cs', 'TrayApp.cs', 'TaskbarDisplay.cs', 'LowBatteryAlerts.cs', 'Startup.cs','Launcher.cs','Preferences.cs','SettingsWindow.cs','Releases.cs'
+    'DeviceBatteryPanel.cs', 'QuickControlPage.cs', 'TrayApp.cs', 'TaskbarDisplay.cs', 'LowBatteryAlerts.cs', 'Startup.cs','Launcher.cs','Preferences.cs','SettingsWindow.cs','Releases.cs','UpdateReliability.cs'
 ) | ForEach-Object { Join-Path $batterySourceDirectory $_ }
 $batteryTargets = @(
     @{Name='键鼠电量.exe'; Define='ALL_APP'}
@@ -38,5 +38,6 @@ foreach ($batteryTarget in $batteryTargets) {
     if ($LASTEXITCODE -ne 0) { throw "生成 $($batteryTarget.Name) 失败，请检查编译信息。" }
     Write-Output "已生成：$batteryOutputExe"
 }
+
 
 

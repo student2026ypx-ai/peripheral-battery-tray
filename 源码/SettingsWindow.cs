@@ -38,7 +38,8 @@ namespace PeripheralBattery {
         readonly MonitorHost host=MonitorHost.Current;
         Switch startup,daily,preview,auto;
         Label status,checkedTime;
-        Button check,install;
+        Button check,install,rollback;
+        Panel progress,filled;
         bool syncing;
         int selected;
         int P(int x){return (int)Math.Round(x*scale);}
@@ -107,7 +108,7 @@ namespace PeripheralBattery {
                 TextAt(page,subtitles[i],29,60,519,26,13,false,Muted);
             }
             TextAt(side,"Windows  x64",22,446,149,25,12,false,Color.FromArgb(162,183,212));
-            TextAt(side,"版本  2.0",22,471,139,26,14,true,Color.White);
+            TextAt(side,"版本  "+Releases.VersionLabel,22,471,139,26,14,true,Color.White);
             for(int i=0;i<3;i++){
                 int n=i;string label=PanelReadings.Labels[i];
                 var card=Card(pages[0],100+i*130,118);
@@ -126,11 +127,17 @@ namespace PeripheralBattery {
                 alerts[i]=Row(pages[1],228+i*88,PanelReadings.Labels[i],"电量低于 20% 和 10% 时提醒，充电时静音。",v=>Save(()=>prefs.Alerts=v?prefs.Alerts|(1<<n):prefs.Alerts&~(1<<n)));
             }
             var info=Card(pages[2],100,121);
-            status=TextAt(info,"",18,12,482,32,16,true,Ink);
-            checkedTime=TextAt(info,"",18,46,480,24,12,false,Muted);
-            check=ActionAt(info,"检查更新",18,76,104,33,()=>Releases.Check(true),true);
-            install=ActionAt(info,"下载并安装",132,76,115,33,()=>Releases.Install(true));
-            ActionAt(info,"发布记录",391,76,110,33,()=>Process.Start(Releases.Web));
+            status=TextAt(info,"",18,6,485,30,14,true,Ink);
+            checkedTime=TextAt(info,"",18,39,480,24,12,false,Muted);
+            check=ActionAt(info,"检查更新",15,76,91,33,()=>Releases.Check(true),true);
+            install=ActionAt(info,"下载并安装",112,76,103,33,()=>Releases.Install(true));
+            ActionAt(info,"发布记录",418,76,88,33,()=>Process.Start(Releases.Web));
+            rollback=ActionAt(info,"回退版本",221,76,92,33,Releases.Rollback);
+            ActionAt(info,"更新日志",319,76,93,33,Releases.ShowLog);
+            progress=new Panel{Bounds=Box(18,63,484,6),BackColor=Color.FromArgb(224,232,247),Visible=false,AccessibleName="更新下载进度"};
+            filled=new Panel{BackColor=Blue,Bounds=Box(0,0,0,6)};
+            progress.Controls.Add(filled);
+            info.Controls.Add(progress);
             daily=Row(pages[2],235,"每天检查更新","只在程序运行时检查。关闭后仍可手动检查。",v=>Save(()=>{prefs.Daily=v;if(!v)prefs.AutoInstall=false;}));
             preview=Row(pages[2],323,"接收预览版","包含仍在测试的版本。切换后请重新检查更新。",v=>{Save(()=>{prefs.Preview=v;prefs.LastCheck=0;});Releases.Reset();});
             auto=Row(pages[2],411,"自动安装","下载并校验新版后自动重启本工具。关闭时先询问。",v=>Save(()=>prefs.AutoInstall=v));
@@ -164,8 +171,16 @@ namespace PeripheralBattery {
                 auto.Enabled=main && prefs.Daily && !Releases.Busy;daily.Enabled=preview.Enabled=check.Enabled=main && !Releases.Busy;
                 for(int i=0;i<3;i++)alerts[i].Enabled=main;
                 status.Text=main?Releases.Status:"请打开键鼠电量.exe 管理更新";
-                checkedTime.Text="当前版本  2.0    ·    "+(prefs.LastCheck==0?"尚未成功检查":"上次检查  "+new DateTime(prefs.LastCheck,DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
-                install.Visible=Releases.Available;install.Enabled=!Releases.Busy;
+                checkedTime.Text= "当前版本  "+Releases.VersionLabel+"    ·    "+(prefs.LastCheck==0?"尚未成功检查":"上次检查  "+new DateTime(prefs.LastCheck,DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
+                int pct=Releases.Percent;
+                progress.Visible=pct>=0;
+                filled.Width=(int)Math.Round(progress.Width*Math.Max(0,pct)/100.0);
+                progress.AccessibleDescription=pct>=0?pct+"%":"";
+                if(pct>=0)status.Text+="  "+pct+"%";
+                check.BackColor=check.Enabled?Blue:Color.FromArgb(232,239,253);
+                rollback.Enabled=main && !Releases.Busy;
+                install.Enabled=main && Releases.Available && !Releases.Busy;
+                clock.Interval=Releases.Busy?150:1500;
             }finally{syncing=false;}
         }
         protected override void Dispose(bool disposing){
@@ -174,5 +189,8 @@ namespace PeripheralBattery {
         }
     }
 }
+
+
+
 
 

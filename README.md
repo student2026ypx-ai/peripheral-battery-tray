@@ -4,11 +4,13 @@
 
 ## 下载和使用
 
-1. 到 [v1.19 测试版](https://github.com/student2026ypx-ai/peripheral-battery-tray/releases/tag/v1.19) 下载 Windows x64 ZIP。
+1. 到 [v2.0 正式版](https://github.com/student2026ypx-ai/peripheral-battery-tray/releases/tag/v2.0) 下载 Windows x64 ZIP。
 2. 解压到可写目录，双击 `键鼠电量.exe`。四个程序放在同一目录。
 3. 连接外设。蓝牙设备先在 Windows 配对。设备休眠时，唤醒后可在面板点「刷新全部」。
 
 在任务栏图标的右键菜单里，可以设置开机自动显示或退出。降低到 20% 以下时，程序会发出低电量提醒。
+
+右键图标选择「设备与设置」，按类别启停监测和低电提醒。主程序默认每天检查正式版，安装前询问。预览版和自动安装默认关闭。[使用说明](使用说明.txt) · [版权与协议参考](版权与协议参考.md)
 
 ## 兼容范围
 
@@ -16,12 +18,19 @@
 
 测试反馈请带上 Windows 版本、外设完整型号、连接方式和面板读数。有厂商软件或系统对照读数时，也可以一并提供。[提交反馈](https://github.com/student2026ypx-ai/peripheral-battery-tray/issues/new)
 
-## 从源码编译
-
-在 Windows x64 上安装 Windows 10 或 Windows 11 SDK。编译脚本使用系统的 .NET Framework C# 编译器和 SDK 的 Windows.winmd。
-
+## 从源码编译与测试
+适用于 Windows x64。需要 .NET Framework 4.x 编译器与 Windows 10 或 11 SDK。
+在解压后的源码目录用 PowerShell 运行以下命令。
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\源码\编译.ps1
+& .\源码\编译.ps1
+& .\Test.ps1
 ```
+键鼠电量.exe 默认运行三个监测模块。鼠标电量.exe、键盘电量.exe 和耳机电量.exe 供单独启动使用。四个入口共用按设备类型区分的互斥量和刷新事件。
+先完成编译，Test.ps1 再运行 Regression.cs 和 UpgradeTests.cs，测试使用刚编译的本地包。测试使用临时目录、模拟时间、模拟扫描和模拟电量，不会向真实设备发送指令。
 
-编译会在项目根目录生成 `键鼠电量.exe` 和三个外设监控程序。查看[版权与协议参考](版权与协议参考.md)。
+
+## 发布更新
+版本标签采用 v2.1 或 v2.1.1 这样的格式。为四个程序设置对应四段文件版本号，并同步界面版本文字。
+发布到 student2026ypx-ai/peripheral-battery-tray。上传文件名为 PeripheralBatteryTray-v2.1-Windows-x64.zip 的附件，版本部分需与标签一致。可勾选 GitHub 预发布选项。ZIP 内的“键鼠耳机电量”目录须含四个程序、使用说明.txt 和兼容清单.md。禁止混入本地状态文件。
+更新器从最近 30 条发布记录中选择版本号最高的可用包。ZIP 限 16 MiB，单个文件限 8 MiB，校验 GitHub 资产 SHA-256、程序集、产品、文件名和版本号。摘要校验不等同于独立的代码签名。安装时使用与原安装目录同盘的临时目录，保留旧文件备份。修改发布结构或刷新事件名称前应验证旧版更新器兼容性。
+

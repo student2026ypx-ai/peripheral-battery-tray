@@ -1,0 +1,153 @@
+﻿键鼠电量 2.0 · 设备管理、快捷控制与自动更新
+
+解压到当前用户可写的目录，双击“键鼠电量.exe”。点击任一图标上的“设备与设置”，或右键图标选择同名菜单。
+设备管理　按鼠标、键盘、耳机三类启停监测。关闭后停止该类监测并移除图标，至少保留一项。要临时退出全部监测，右键选择“退出全部”。每类显示一个当前设备。
+通用设置　可以切换登录启动，按类别启用低电提醒。除开机任务外，偏好写入程序目录的“偏好设置.json”。
+软件更新　主程序运行时默认每天通过 GitHub 检查正式版，安装前询问。预览版和自动安装默认关闭。启用自动安装后，后台检查发现可用版本时会下载、验证、备份并重启工具。手动检查后可点击“下载并安装”。更新只替换四个程序和两份说明，保留用户设置和状态，备份在 .update- 开头的目录中。独立程序需先退出。请勿同时运行多个安装目录的程序。
+更新源　https://github.com/student2026ypx-ai/peripheral-battery-tray/releases
+更新检查只查询公开发布信息，不上传设备、电量或设置。仅接受带 SHA-256 摘要的对应 Windows x64 包，依赖 GitHub 发布账号的可信度。
+
+双击“键鼠电量.exe”即可在一个进程中显示三个图标。右键退出可单独关闭某项，最后一项退出后进程结束。单独启动各设备程序仍可独立运行。已单独运行某项时，主程序会跳过该项并请求刷新。要恢复单进程模式，先退出全部图标，再打开主程序。
+v1.21 共享键鼠 HID 接口清单，设备变化、系统恢复及手动刷新会触发额外查询。未连接耳机的状态不变时不重复写入文件。使用分享版请完整解压到有写入权限的目录后运行。
+
+v1.20 修复过期读数和异常缓存，统一四个程序的版本号。采样超过 3 分钟后，历史电量变灰并停止显示旧充电状态。状态文件先写入临时文件，再整体替换。
+
+v1.19 核对新增的 30 项。加入 HECATE G3M Pro、HyperX Pulsefire Haste 2 Wireless 的电量和 DPI，扩充罗技鼠标、狼蛛 F87 Pro 及多款耳机的读取。支持范围见“兼容清单.md”。
+
+本版逐项覆盖清单见同目录的“兼容清单.md”。清单列出了新增协议、型号和适配缺口。
+
+v1.18 按用户给出的 60 个型号或系列逐项核对。兼容清单记录了对应版本、连接方式和已接入的功能。
+本版新增雷柏 VT 系列多款的电量和当前 DPI、ROG Strix Scope II 96 Wireless、罗技 HID++ 电量与 DPI 补充，以及 18 个蓝牙耳机条目的备用电量路径。蓝牙优先显示 Windows 或标准电池服务提供的读数，专用路径需耳机提供匹配服务或可对应的广播。
+已确认仅用 USB 供电的型号可显示“有线供电”，以及设备实际提供的功能。
+
+自动识别
+连接外接鼠标、键盘或蓝牙耳机后，程序会自动发现设备，无需手动指定型号。
+蓝牙设备通过 Windows 连接后，程序先读取系统收到的电量。对于已连接并提供标准电池服务的低功耗蓝牙设备，也可以直接查询电池服务。
+鼠标、键盘和耳机也可通过 Windows 设备电量或 HID 标准 Battery Strength 功能报告读取电量。2.4G 接收器的可用数据取决于它提供的接口。
+支持通过罗技 HID++ 2.0 读取兼容键鼠百分比，也保留迈从 G87 V2 的电量和充电读取。
+华硕 ROG Gladius III Wireless AimPoint 支持读取电量、充电状态和板载 DPI。已实测原装 2.4G 接收器，有线 USB 待实测。
+其他 USB 设备显示 Windows 能识别的设备名称。只识别到接收器时显示接收器名称。收到标准电量时显示对应的百分比，暂无电量时显示“--”。
+同类鼠标或键盘同时连接时，程序优先显示有电量读数的设备。如果都有读数，正在充电的设备优先。
+换成另一台设备后，从新设备的电量状态开始显示。
+
+鼠标型号与连接方式
+• 罗技 G304 X 已验证电量和板载 DPI，兼容 HID++ 2.0 的其他鼠标可读取其上报的电量。
+• 雷蛇 Viper V2 Pro、Viper V3 Pro、DeathAdder V3 Pro、Basilisk V3 Pro、Cobra Pro、Naga V2 Pro。使用已适配的原装 2.4G 接收器或 USB 数据线。
+• v1.15 新增雷蛇 Viper V4 Pro、DeathAdder V4 Pro、Basilisk V3 Pro 35K、Orochi V2 等 14 款鼠标的电量和 DPI 读取。不同型号的连接方式见兼容清单。
+• v1.15 新增 ROG、前行者、迈从、雷柏、VGN、ATK／VXE 的鼠标电量读取。部分接收器在鼠标唤醒后才上报电量。
+• v1.16 为上述新增型号补接 DPI。23 个型号或接收器版本可读取 DPI 数值，前行者 X23 Pro 显示当前档位编号。适用的连接方式和配对条件见兼容清单。
+• 迈从 L7 Pro、M7 Ultra。使用已适配的 2.4G 接收器或 USB 数据线，程序会核对实际配对的型号。
+• 达尔优 A950 PRO Mg。使用 TM265 2.4G 接收器。已接入标识匹配且提供同样控制接口的有线方式。
+• 狼蛛 SC380 Pro。使用原装 2.4G 接收器。
+• 雷蛇、迈从、达尔优和狼蛛的上述型号已接入电量和 DPI 查询。档位数量随设备报告变化，当前档位会高亮，DPI 在面板中只读。只读到当前值时直接显示该 DPI。
+• 新增型号的本地验证覆盖报文解析、设备匹配和面板显示。具体固件和连接方式的表现待实机确认。蓝牙连接的电量由 Windows 提供。
+
+键盘型号与连接方式
+• 罗技。通过 HID++ 2.0 读取兼容键盘上报的百分比，适用于提供电量百分比的 Unifying、Bolt、LIGHTSPEED 接收器或设备接口。
+• 雷蛇。支持匹配接口的 BlackWidow V3 Pro、V3 Mini HyperSpeed、V4 Mini HyperSpeed、V4 Tenkeyless HyperSpeed、DeathStalker V2 Pro、DeathStalker V2 Pro TKL，以及 Pro Type Ultra 的 2.4G 电量。前六款还接入相应 USB 数据线的读取路径。
+• v1.14 新增雷蛇 BlackWidow V4 Low Profile Tenkeyless HyperSpeed 的 2.4G 和 USB，以及 Joro 的 USB 电量读取。
+• 迈从。G87 V2 支持电量和充电，G98 V2、UT98 新增 2.4G 和匹配的 USB 数据接口。G98 V2、UT98 的受支持灯效可查看背光状态。
+• v1.14 新增樱桃 MX 2.0S WL Pro 的 2.4G 和 USB，以及迈从 G98 V3、K99 V3，狼蛛 F87 Pro V2、F99 MAX，洛斐 Hyzen 和 ATK Z87 Pro 的匹配 2.4G 接收器读数。
+• VGN／VXE 的 S99、V98 PRO、VXE75 V2 使用匹配的 320F:5088 2.4G 接收器。V98 Pro V3 新加入 258A:024F 接收器读数。匹配条件见兼容清单。
+• 前行者 X87。匹配 0C45:FEFE 接收器的 FF60 控制接口后读取电量。该编号为多个型号共用，设备名称以 USB 报告为准。
+• 前行者 X87S、DEEP68、DEEP80、DEEP80 Pro、ZAP68、ZAP68 Ultra、ZAP87。使用匹配的原装 2.4G 接收器并唤醒键盘后，程序会核对型号和在线状态，再显示电量。蓝牙或有线连接取决于设备是否提供标准电量。
+• iKBC CD87 HB、CD108 HB 等。蓝牙连接可自动识别，并读取 Windows 收到的电量、设备提供的标准 HID 电量或 BLE 电池服务。能否显示百分比取决于实际固件是否提供相应数据。2.4G 目前读取设备提供的标准电量。
+
+耳机适配
+• v1.17 增加 8 个品牌的 56 组耳机 USB 识别号，包含赛睿 Arctis、罗技 G PRO X、雷蛇 Barracuda、ROG Cetra、海盗船 HS80、HyperX Cloud、迈从 V9 和 ATK N9 的指定型号。部分型号有不同的接收器版本或 USB 数据线接口，各自的识别号见兼容清单。
+• 新增耳机提供百分比的读取实际百分比。仅提供电压或电量档位的型号显示估算电量。充电标记取决于设备是否提供充电状态。
+• 罗技 G533、G535、G733、G933、G935。使用匹配的 2.4G 接收器，由耳机电压估算电量，详情显示“估算电量”，任务栏悬停时显示“约”。
+• 雷蛇 BlackShark V2 Pro（2020 版）和 Nari。使用匹配的无线接收器。BlackShark V2 Pro 充电时的百分比字段可能是占位值，此时显示确认的充电状态，并保留灰色上次读数（如果有）。
+• 西伯利亚 T7。使用 36F9:F008 无线接收器。
+• 漫步者花再 Halo Space。使用 2D99:E049 接收器。Fit900NB 等蓝牙设备通过 Windows 标准上报读取。
+• 迈从 V9、V9 Pro、G9 Pro、S9 Pro、X9。使用本工具适配的原装 2.4G 接收器型号。
+• 音频切换使用 Windows 的音频端点。已适配的接收器即使被 Windows 标为“扬声器”，与其对应的输出也可从“耳机”按钮选择。
+• 新接入型号已验证 USB 标识匹配、报文解析、蓝牙电量格式和面板行为。新增设备的实际连接、返回值和固件差异待实机确认。
+
+怎么看
+显示位于任务栏右侧、系统托盘左边，从左到右依次为游戏鼠标、键盘、耳机。
+图标在上、数字在下，中间保留空隙。背景透明，露出任务栏原有颜色。
+浅色任务栏使用深色图标和较深的数字配色，深色任务栏使用浅色图标和较亮的数字配色。
+全屏应用中暂时隐藏，回到普通窗口或桌面后恢复。
+
+颜色规则
+50%～100% 为绿色，20%～49% 为黄色，0%～19% 为红色。
+确认是同一台设备但本次未读到电量时，保留上次有效电量，以灰色显示。悬停可看上次读取时间。
+尚未读到有效电量时显示灰色“--”。灰色状态优先于电量阈值。
+读到低于 20% 的电量时，右下角显示设备名称和剩余电量，静音显示 6 秒后收起。
+已确认正在充电时不提醒。低于 10% 时可追加一次提醒，首次就低于 10% 时仅提醒一次。恢复到 25% 或以上后重新开启下一轮提醒。
+
+充电状态
+鼠标和键盘确认接入充电后，图标旁显示小闪电，悬停和详情中标注“充电中”。
+数字仍按照同一套电量阈值着色，充电不会改变颜色规则。
+键盘即便仍通过 2.4G 接收器传输，也能读取充电状态。
+蓝牙耳机优先显示 Windows 收到的百分比，也可读取设备提供的标准 BLE 电池服务。耳机断开后，上次读数会变灰。
+通过 USB 或接收器连接的耳机，Windows 将其识别为耳机播放设备时，电量页可以显示名称并查询同一台设备的标准电量。本版新增的接收器电量协议见上面的耳机适配清单。
+连接新耳机后，显示会自动切换。多副耳机同时连接时，优先显示 Windows 当前的声音输出。
+刚换上的耳机尚未向 Windows 提供电量时，显示“--”。
+读取失败时不沿用旧的充电标记，避免显示过期状态。
+
+更新与操作
+键鼠约每 10 秒检查一次，USB 接口清单空闲时缓存 30 秒，耳机约每 15 秒检查一次。USB 电量每 2 分钟查询一次，设备变化和键盘电量广播会触发额外查询。
+左键点击任意一个浮标，打开同一个面板。顶部可在“设备电量”和“快捷控制”之间切换。
+“设备电量”保留三项设备的名称、状态和环形电量。电量环和数字按绿、黄、红三档显示，读数过期时显示灰色。充电时有闪电标记。
+“快捷控制”的系统音量滑条控制 Windows 当前默认播放设备的总音量。系统音量变化会同步到面板，声波随音量显示 0 至 3 道。静音时隐藏声波；拖动音量滑条不会取消系统静音。没有可用输出时滑条不可用。
+“扬声器”和“耳机”切换到 Windows 识别且可用的播放设备。没有可切换的耳机时，按钮显示“耳机未连接”。“麦克风”切换默认麦克风的系统静音，不录制声音，也不切换麦克风设备。
+罗技 G304 X 在板载模式下可读取和切换有效 DPI 档位。G HUB 控制模式由 G HUB 管理。鼠标休眠时，可移动一下再刷新。
+华硕 ROG Gladius III Wireless AimPoint 的 DPI 档位随当前板载配置显示。面板根据鼠标报告的活动档位确认可用档数。鼠标切到更高档时，面板会补上刚确认的档位。点击档位可切换到该档。
+键盘灯光当前支持 2.4G 连接的迈从 G87 V2 主键区背光。面板关闭背光后会记住该配置的原亮度，重新开启时恢复。G87 V2 也可通过 Fn＋右 Shift 操作，状态会在面板下一次读取时更新。G98 V2 和 UT98 可在面板查看支持的灯效状态，快捷开关为只读。
+在电量页点击“刷新全部”可查询三项电量，点到面板外或按 Esc 可收起。
+右键仍可单独刷新、设置开机自动显示或退出。
+设备休眠后，可唤醒设备再刷新。
+
+开机启动
+可右键图标切换开机自动显示。启用后由 PeripheralBatteryTray 任务在登录约 10 秒后启动。
+笔记本使用电池供电时也会运行。
+如不需要，右键任一电量显示，取消“开机自动显示”。
+手动退出后，双击“键鼠电量.exe”可恢复三项。
+请将启动程序和三个设备程序保留在当前文件夹，确保启动路径有效。
+
+1.1.1 键盘读数更正
+旧版键盘 35% 来自设备信息中的固定字段，读取位置错误，不能视为真实电量。
+已改为读取键盘当前配置中的实时电量及充电标记，并移除错误的旧缓存。
+鼠标原有有线／无线电量读取保留，透明背景、两倍尺寸、阈值和开机启动保留。
+20 项协议与渲染检查已通过，包含真实响应、校验失败、旧字段拒绝、充电标记及数字区域保持。
+
+
+使用范围与本地文件
+已实测罗技接收器 046D:C547、G304 X USB 046D:C0A7、迈从 2.4G 接收器 3837:3033。
+蓝牙耳机已实测 OPPO Enco R4 和 EDIFIER Fit900NB，其他耳机的电量取决于 Windows 收到的读数。
+迈从 G87 USB 3837:2015 保留兼容读取路径，尚未实机验证。
+自动检测只查询电量、充电状态和设备配置。手动操作快捷控制时，程序读取切换后的状态。
+程序不联网，键盘状态监听不记录按键输入。
+状态保存在各设备的“电量状态.json”文件中。
+低电提醒记录保存在各设备的“电量状态.low-battery.txt”文件中，重启后可继续避免重复提醒。
+“启动记录.txt”记录本地启动结果，大小有限制。
+任务栏暂时无法定位时使用普通托盘图标，恢复后自动回到放大显示。
+
+源码与协议参考
+迈从官方驱动：https://www.mchose.com.cn/
+G87 V2 实时协议参考：https://github.com/eamonwey/BatteryViewer/blob/main/docs/protocol.md
+罗技 HID++ 参考：https://github.com/HeyOkay/HaloBattery/blob/main/providers/logitech.py
+雷蛇协议参考 https://github.com/OpenMouse-Project/mouse-protocol/blob/main/src/razer/codec.ts
+迈从鼠标协议参考 https://github.com/alexfrih/mchose-linux/blob/main/PROTOCOL.md
+达尔优协议参考 https://github.com/OpenMouse-Project/mouse-protocol/blob/main/docs/dareu-a950-pro-mg.md
+狼蛛协议参考 https://github.com/OpenMouse-Project/mouse-protocol/blob/main/docs/aula-sc380-pro.md
+华硕 ROG HID 协议参考：https://github.com/libratbag/libratbag/blob/master/src/asus.c
+华硕 AimPoint 档位协议参考：https://github.com/AriseFX/rogdrv-web#protocol-notes
+雷蛇键盘报文参考 https://github.com/HeyOkay/HaloBattery/blob/main/providers/razer.py
+前行者 X87 报文参考 https://github.com/Lawrence7y/bt-battery-bar/blob/main/src/hid.rs
+iKBC CD87 HB／CD108 HB 连接说明 https://device.report/manual/13741865
+罗技 G 系列耳机报文参考 https://github.com/Sapd/HeadsetControl/tree/master/lib/devices
+雷蛇 BlackShark V2 Pro 耳机报文参考 https://github.com/HeyOkay/HaloBattery/blob/main/providers/blackshark2020.py
+西伯利亚 T7 报文参考 https://github.com/sdparklab/Voltide/blob/main/src/Providers/XiberiaT7Provider.cs
+漫步者 Halo Space 报文参考 https://github.com/Ferris-echo/FerrisPulse/blob/main/docs/EDIFIER_HALO_SPACE_PROTOCOL.md
+迈从 G98 V2／UT98 报文参考 https://github.com/brayanspagnol/OpenMHub/blob/main/app/renderer/drivers/sinowealth.js
+迈从耳机报文参考 https://github.com/brayanspagnol/OpenMHub/blob/main/app/renderer/drivers/headset.js
+本工具为本机制作的非官方小工具。
+
+移除
+先取消“开机自动显示”，再分别右键三个显示项选择“退出”，随后可移除本文件夹。
+
+
+

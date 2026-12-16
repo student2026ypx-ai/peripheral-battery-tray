@@ -9,3 +9,6 @@
 bin/
 obj/
 .vs/
+偏好设置.json
+.update-*/
+*.tmp

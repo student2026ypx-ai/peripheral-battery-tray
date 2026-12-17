@@ -4,6 +4,45 @@ using PeripheralBattery;
 class Regression {
  static int count;
  static void Check(bool ok,string what){if(!ok)throw new Exception(what); Console.WriteLine(++count+" pass "+what);}
+ static void Compatibility(LowBatteryAlerts alerts){
+    Func<byte,byte,byte,BatteryState> pair=(l,r,c)=>BluetoothHeadsetFrames.ParseFastPair(new byte[]{3,3,0,3,l,r,c});
+    var s=pair(12,208,65);
+    s.DeviceKey="earbuds";s.Kind="headset";
+    bool fired=false;
+    alerts.Observe(s,r=>{fired=true;return true;});
+    Check(s.Percent==12 && s.Charging==false && fired,"unplugged low ear still alerts");
+    Check(pair(208,12,65).Charging==false,"other ear lower");
+    Check(pair(140,12,65).Charging==false,"equal levels mixed charge");
+    Check(pair(140,140,65).Charging==true,"both charging");
+    Check(pair(255,140,65).Charging==true,"invalid left ignored");
+    Check(pair(12,80,193).Charging==false,"case charging only");
+    Check(pair(255,127,65)==null,"case only");
+    Check(BluetoothHeadsetFrames.ParseFastPair(new byte[]{3,3,0,1,140}).Charging==true,"single ear");
+    Check(PeripheralControls.SupportsMouseDpi("Logitech G PRO X SUPERLIGHT") && PeripheralControls.SupportsMouseDpi("G PRO X SUPERLIGHT"),"Logitech aliases");
+    Check(!PeripheralControls.SupportsMouseDpi("G PRO X SUPERLIGHTfake"),"reject invalid suffix");
+    Check(BluetoothHeadsetProtocols.IsListed("小明的 AirPods 4") && BluetoothHeadsetProtocols.IsListed("Tom’s AirPods Pro 3 (AB12)"),"owner prefix");
+    Check(!BluetoothHeadsetProtocols.IsListed("小明的 AirPods 40") && !BluetoothHeadsetProtocols.IsListed("fakeAirPods 4"),"reject unlisted");
+    var x=new BatteryState{Kind="mouse",DeviceKey="A",Percent=12,ReceiverKey="rx",Estimated=true};
+    var y=new BatteryState{Kind="mouse",DeviceKey="B",Percent=70,Charging=true};
+    Check(BatteryReader.Select("mouse",new[]{x,y},"A")==x,"retain selected mouse");
+    Check(BatteryReader.Select("mouse",new[]{x,y},null)==y,"initial selection");
+    var v=new DeviceView();v.Record(x);
+    var wait=new BatteryState{Kind="mouse",DeviceKey="rx",ReceiverKey="rx",ReceiverOnly=true};
+    Check(BatteryReader.Select("mouse",new[]{wait,y},"rx")==y,"valid reading beats missing");
+    v.Record(wait);v.Record(wait);
+    Check(v.Stale && v.DisplayPercent==12 && v.LastEstimated && !v.State.Percent.HasValue,"same receiver history");
+    v.Record(x);Check(!v.Stale,"recover after wake");
+    v.Record(new BatteryState{Kind="mouse",ReceiverKey="rx2",DeviceKey="rx2",ReceiverOnly=true});
+    Check(!v.DisplayPercent.HasValue,"different receiver");
+    var m=new InputBatteryMonitor("mouse");
+    foreach(int t in new[]{10,30,60,120,120})Check(m.NextInterval(true).TotalSeconds==t,"retry "+t);
+    Check(m.NextInterval(false).TotalSeconds==120 && m.NextInterval(true).TotalSeconds==10,"retry reset");
+    var d=new CachedDevice{kind="headset",name="Test",deviceKey="a",charging=true,stale=true,lastPercent=45,lastSeen=DateTime.Now.AddHours(-1).ToString("o"),checkedAt=DateTime.Now.ToString("o")};
+    var p=PanelReadings.Present(d,"耳机",true);
+    Check(p.Charging && !p.Percent.HasValue && p.Detail.Contains("充电中"),"fresh charging only");
+    d.checkedAt=d.lastSeen;
+    Check(!PanelReadings.Present(d,"耳机",true).Charging,"expired charging");
+ }
  static void Main(){
  int ticks=0, scans=0;
  var inventory=new InputInventory(()=>{scans++;return new System.Collections.Generic.List<HidInfo>();},()=>ticks);
@@ -49,6 +88,7 @@ class Regression {
  alerts=new LowBatteryAlerts(path);send(4,false);Check(calls==2,"critical restart");
  send(25,true);send(7,false);send(17,false);Check(calls==3,"reset and direct critical");
  alerts.Observe(new BatteryState{DeviceKey="other",Percent=2,CheckedAt=DateTime.Now.AddHours(-1)},s=>{calls++;return true;});Check(calls==3,"old alert");
+ Compatibility(alerts);
  UpgradeTests.Run(Check,dir);
  File.Delete(f);File.Delete(path);Directory.Delete(dir);
  }

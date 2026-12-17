@@ -4,7 +4,9 @@
 
 ## 下载和使用
 
-1. 到 [v2.0.1 正式版](https://github.com/student2026ypx-ai/peripheral-battery-tray/releases/tag/v2.0.1) 下载 Windows x64 ZIP。
+v2.0.2 修正部分双耳耳机低电量提醒、多设备选择与充电显示，改善罗技接收器重试和型号识别。
+
+1. 到 [v2.0.2 正式版](https://github.com/student2026ypx-ai/peripheral-battery-tray/releases/tag/v2.0.2) 下载 Windows x64 ZIP。
 2. 解压到可写目录，双击 `键鼠电量.exe`。四个程序放在同一目录。
 3. 连接外设。蓝牙设备先在 Windows 配对。设备休眠时，唤醒后可在面板点「刷新全部」。
 

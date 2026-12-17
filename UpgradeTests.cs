@@ -87,7 +87,7 @@ class UpgradeTests {
         archive.CreateEntry("../forbidden");
     }
     data=File.ReadAllBytes(zip);
-    Releases.Extract(data,Releases.Hash(data),new Version(2,0,1,0),from);
+    Releases.Extract(data,Releases.Hash(data),new Version(2,0,2,0),from);
     test(Directory.GetFiles(from).Length==6 && !File.Exists(Path.Combine(dir,"forbidden")),"verified local zip with allowed files only");
     foreach(string f in files)File.Delete(Path.Combine(from,f));
     File.Delete(zip);Directory.Delete(from);

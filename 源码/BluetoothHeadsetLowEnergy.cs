@@ -24,8 +24,8 @@ namespace PeripheralBattery {
             if (frame == null || frame.Length != 27 || frame[0] != 7 || frame[1] != 25 || frame[2] == 0 ||
                 ((frame[3]<<8)|frame[4]) != model) return null;
             int low = frame[6]&15, high = frame[6]>>4;
-            bool charging = (low <= 10 && (frame[7]&0x10) != 0) ||
-                (high <= 10 && (frame[7]&0x20) != 0);
+            bool charging = BluetoothHeadsetFrames.ChargingAtMinimum(low*10,high*10,
+                (frame[7]&0x10) != 0,(frame[7]&0x20) != 0);
             return BluetoothHeadsetFrames.Earbuds(low*10,high*10,charging,true);
         }
 
@@ -70,7 +70,7 @@ namespace PeripheralBattery {
                 if (frame[i] == 0x2F && count == 3) {
                     byte left=frame[i+2], right=frame[i+3];
                     state=BluetoothHeadsetFrames.Earbuds(left&127,right&127,
-                        ((left&127) <= 100 && (left&128) != 0) || ((right&127) <= 100 && (right&128) != 0));
+                        BluetoothHeadsetFrames.ChargingAtMinimum(left&127,right&127,(left&128) != 0,(right&128) != 0));
                 }
                 i+=2+count;
             }

@@ -84,7 +84,6 @@ namespace PeripheralBattery {
             state.DeviceKey = headset.Key;
             state.Name = headset.Name;
             state.Connection = headset.Connection;
-            state.CheckedAt = DateTime.Now;
             if (headset.IsUsb) {
                 lastUsbReading = state;
                 nextUsbRead = DateTime.UtcNow.AddMinutes(2);

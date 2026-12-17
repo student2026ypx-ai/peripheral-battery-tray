@@ -11,6 +11,13 @@ namespace PeripheralBattery {
             return ExpandedUsbBattery.Level(level,charging,estimated);
         }
 
+        // When both levels match, either unplugged ear should still warn.
+        internal static bool ChargingAtMinimum(int left, int right, bool lc, bool rc) {
+            if (left < 0 || left > 100) return right >= 0 && right <= 100 && rc;
+            if (right < 0 || right > 100) return lc;
+            return left == right ? lc && rc : left < right ? lc : rc;
+        }
+
         internal static ushort Crc(byte[] bytes, int start, int length) {
             int crc = 0;
             for (int i=start;i<start+length;i++) {
@@ -262,8 +269,7 @@ namespace PeripheralBattery {
             if (frame == null || (frame.Length != 5 && frame.Length != 7) || frame[0] != 3 ||
                 frame[1] != 3 || frame[2] != 0 || frame[3] != frame.Length-4) return null;
             int left = frame[4]&127, right = frame.Length == 7 ? frame[5]&127 : -1;
-            bool charging = (left <= 100 && (frame[4]&128) != 0) ||
-                (right >= 0 && right <= 100 && (frame[5]&128) != 0);
+            bool charging = ChargingAtMinimum(left,right,(frame[4]&128) != 0,frame.Length == 7 && (frame[5]&128) != 0);
             return Earbuds(left,right,charging);
         }
 
@@ -307,7 +313,7 @@ namespace PeripheralBattery {
             if (!IsSennheiserReply(battery,3) || battery.Length < 10 || battery.Length > 11) return null;
             bool? charging = null;
             if (IsSennheiserReply(charge,2) && charge.Length == 10 && charge[8] <= 2 && charge[9] <= 2)
-                charging = (battery[8] <= 100 && charge[8] == 1) || (battery[9] <= 100 && charge[9] == 1);
+                charging = ChargingAtMinimum(battery[8],battery[9],charge[8] == 1,charge[9] == 1);
             return Earbuds(battery[8],battery[9],charging);
         }
 
@@ -353,7 +359,7 @@ namespace PeripheralBattery {
             if (payload == null || payload.Length != 9 || payload[0] != 0 || payload[1] != 0x1B ||
                 payload[2] != 0x82 || payload[3] != 7 || payload[4] != 0) return null;
             int left=payload[5], right=payload[6], flags=payload[8];
-            return Earbuds(left,right,(left <= 100 && (flags&1) != 0) || (right <= 100 && (flags&2) != 0));
+            return Earbuds(left,right,ChargingAtMinimum(left,right,(flags&1) != 0,(flags&2) != 0));
         }
 
         static byte[] TakeVivo(List<byte> bytes) {

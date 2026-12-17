@@ -9,6 +9,8 @@ namespace PeripheralBattery {
         public int? Percent;
         public bool? Charging;
         public bool Estimated;
+        internal string ReceiverKey;
+        internal bool ReceiverOnly;
         public DateTime CheckedAt = DateTime.Now;
     }
 
@@ -104,6 +106,7 @@ namespace PeripheralBattery {
                 if (logitech != null) {
                     var readings = LogitechInputBattery.Read(group.ToList(), kind, preferredKey).ToList();
                     foreach (var reading in readings) {
+                        if (logitech.Pid == 0xC547 && kind == "mouse") reading.ReceiverKey = UsbDeviceKey(logitech,kind);
                         if (!reading.Percent.HasValue && reading.Connection == "usb" &&
                                 IsKnownWiredInput(logitech.Vid,reading.Name,logitech.Pid)) reading.Detail = "有线供电";
                         yield return reading;
@@ -111,7 +114,10 @@ namespace PeripheralBattery {
                     if (readings.Count != 0) continue;
                     if (LogitechInputBattery.IsReceiver(logitech)) {
                         if (logitech.Pid == 0xC547 && kind == "mouse") {
-                            yield return UsbState(logitech, kind, "罗技 LIGHTSPEED 接收器", "wireless", "接收器已连接，配对鼠标暂未响应");
+                            var pending = UsbState(logitech, kind, "罗技 LIGHTSPEED 接收器", "wireless", "接收器已连接，配对鼠标暂未响应");
+                            pending.ReceiverKey = pending.DeviceKey;
+                            pending.ReceiverOnly = true;
+                            yield return pending;
                         }
                         // A Logitech receiver can expose both usages even with only one device paired.
                         continue;
@@ -184,8 +190,8 @@ namespace PeripheralBattery {
 
         internal static BatteryState Select(string kind, IEnumerable<BatteryState> readings, string preferredKey) {
             return readings.OrderByDescending(state => state.Percent.HasValue)
+                .ThenByDescending(state => !String.IsNullOrEmpty(preferredKey) && state.DeviceKey == preferredKey)
                 .ThenByDescending(state => state.Charging == true)
-                .ThenByDescending(state => state.DeviceKey == preferredKey)
                 .ThenBy(state => state.Connection == "usb" ? 0 : 1)
                 .ThenBy(state => state.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(state => state.DeviceKey, StringComparer.Ordinal)
@@ -263,7 +269,11 @@ namespace PeripheralBattery {
 
     internal sealed class InputBatteryMonitor {
         readonly string kind;
-        readonly TimeSpan batteryInterval = TimeSpan.FromMinutes(2);
+        int misses;
+        internal TimeSpan NextInterval(bool waiting) {
+            misses = waiting ? Math.Min(4,misses+1) : 0;
+            return TimeSpan.FromSeconds(misses == 1 ? 10 : misses == 2 ? 30 : misses == 3 ? 60 : 120);
+        }
         DateTime nextUsbRead;
         string[] usbInterfaces = new string[0];
         List<BatteryState> usbReadings = new List<BatteryState>();
@@ -281,7 +291,7 @@ namespace PeripheralBattery {
                 !usbInterfaces.SequenceEqual(interfaces, StringComparer.OrdinalIgnoreCase)) {
                 usbReadings = BatteryReader.ReadUsb(kind, groups, preferredKey).ToList();
                 usbInterfaces = interfaces;
-                nextUsbRead = DateTime.UtcNow.Add(batteryInterval);
+                nextUsbRead = DateTime.UtcNow.Add(NextInterval(usbReadings.Any(s => s.ReceiverOnly)));
             }
             var selected = BatteryReader.Select(kind, usbReadings.Concat(BluetoothInputBattery.Read(devices, kind, force)), preferredKey);
             if (current == null || current.DeviceKey != null || selected.DeviceKey != null) current = selected;

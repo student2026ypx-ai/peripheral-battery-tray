@@ -116,9 +116,9 @@ namespace PeripheralBattery {
             }
             if (running && !String.IsNullOrWhiteSpace(device.deviceKey)) result.DeviceKey = device.deviceKey;
             result.Percent = running && !device.stale ? current : null;
-            result.Charging = running && !device.stale && device.charging == true;
+            result.Charging = running && device.charging == true && (!device.stale || !current.HasValue);
             if (result.Percent.HasValue || result.Charging) {
-                result.Detail = result.Charging ? "充电中" : "已连接";
+                result.Detail = result.Charging ? (result.Percent.HasValue ? "充电中" : "充电中 · 暂无百分比") : "已连接";
                 if (result.Percent.HasValue && device.estimated) result.Detail += " · 估算电量";
                 if (time != null && result.Percent.HasValue) result.Detail += " · " + time;
                 return result;
@@ -130,6 +130,7 @@ namespace PeripheralBattery {
             else if (device.detail == "读数已过期") result.Detail = device.detail;
             else if (result.Stale) result.Detail = "暂未读到电量";
             else result.Detail = String.IsNullOrWhiteSpace(device.detail) ? "暂未读到电量" : device.detail;
+            if (result.Stale && device.estimated) result.Detail += " · 估算";
             if (result.Stale) result.Detail += time == null ? " · 上次读数" : " · 上次 " + time;
             return result;
         }

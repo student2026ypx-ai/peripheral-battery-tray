@@ -105,7 +105,7 @@ namespace PeripheralBattery {
             get {var cp=base.CreateParams;cp.ExStyle|=0x00080000|0x08000000|0x00000080;return cp;}
         }
         public void SetReading(int? value,bool stale,string hint,bool charging=false) {
-            this.percent=value;this.stale=stale;this.charging=charging&&!stale;dirty=true;
+            this.percent=value;this.stale=stale;this.charging=charging;dirty=true;
             tooltip.SetToolTip(this,hint);AccessibleDescription=hint;
             ApplyPlacement(false);
         }

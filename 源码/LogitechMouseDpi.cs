@@ -32,7 +32,7 @@ namespace PeripheralBattery {
             string normalized = name.Trim();
             if (normalized.StartsWith("Logitech ",StringComparison.OrdinalIgnoreCase)) normalized = normalized.Substring(9);
             else if (normalized.StartsWith("Logi ",StringComparison.OrdinalIgnoreCase)) normalized = normalized.Substring(5);
-            return new[]{"G304","G305","G502 HERO","G502 SE HERO","G502 X","G603","LIFT","G903","PRO X SUPERLIGHT","PRO WIRELESS",
+            return new[]{"G304","G305","G502 HERO","G502 SE HERO","G502 X","G603","LIFT","G903","PRO X SUPERLIGHT","G PRO X SUPERLIGHT","PRO WIRELESS",
                 "G PRO WIRELESS","G PRO GAMING","MX MASTER 3S","MX MASTER 4"}.Any(
                 model => String.Equals(normalized,model,StringComparison.OrdinalIgnoreCase) ||
                     normalized.StartsWith(model+" ",StringComparison.OrdinalIgnoreCase));

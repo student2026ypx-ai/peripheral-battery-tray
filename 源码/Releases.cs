@@ -45,7 +45,7 @@ namespace PeripheralBattery {
                 var uri=new Uri(url);
                 if(uri.Scheme!="https" || !uri.IsDefaultPort || !(uri.Host=="api.github.com" || uri.Host=="github.com" || uri.Host.EndsWith(".githubusercontent.com",StringComparison.OrdinalIgnoreCase)))throw new InvalidDataException("下载来源异常");
                 var req=(HttpWebRequest)WebRequest.Create(uri);
-                req.UserAgent="PeripheralBatteryTray/2.0.1";req.Timeout=18000;req.ReadWriteTimeout=15000;req.AllowAutoRedirect=false;
+                req.UserAgent="PeripheralBatteryTray/2.0.2";req.Timeout=18000;req.ReadWriteTimeout=15000;req.AllowAutoRedirect=false;
                 using(var resp=(HttpWebResponse)req.GetResponse()){
                     if((int)resp.StatusCode>=300 && (int)resp.StatusCode<400){url=new Uri(uri,resp.Headers["Location"]).AbsoluteUri;continue;}
                     if(resp.StatusCode!=HttpStatusCode.OK || resp.ContentLength>limit)throw new InvalidDataException();

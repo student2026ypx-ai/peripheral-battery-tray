@@ -23,8 +23,8 @@ using Microsoft.Win32;
 #endif
 [assembly:AssemblyProduct("键鼠电量")]
 [assembly:AssemblyDescription("鼠标、键盘和耳机的电量显示")]
-[assembly:AssemblyVersion("2.0.1.0")]
-[assembly:AssemblyFileVersion("2.0.1.0")]
+[assembly:AssemblyVersion("2.0.2.0")]
+[assembly:AssemblyFileVersion("2.0.2.0")]
 
 namespace PeripheralBattery {
     public static class TrayDrawing {
@@ -126,6 +126,7 @@ namespace PeripheralBattery {
         public BatteryState State;
         public string DeviceKey;
         public int? LastPercent;
+        public bool LastEstimated;
         public DateTime LastSeen;
         public bool Expired {get{return (State.Percent.HasValue || State.Charging==true) && !SampleAge.Fresh(State.CheckedAt);}}
         public bool Stale {get{return Expired || (!State.Percent.HasValue&&LastPercent.HasValue);}}
@@ -133,7 +134,11 @@ namespace PeripheralBattery {
         public string UnavailableReason {get{return Expired ? "读数已过期" : State.Detail;}}
 
         public void Record(BatteryState reading) {
-            if (reading.Kind == "headset" && String.IsNullOrEmpty(reading.DeviceKey)) {
+            if (reading.ReceiverOnly && State != null && !String.IsNullOrEmpty(reading.ReceiverKey) &&
+                    State.ReceiverKey == reading.ReceiverKey && LastPercent.HasValue) {
+                // Keep history only. Never pass the sleeping mouse key to writable controls.
+                reading.Name = State.Name;
+            } else if (reading.Kind == "headset" && String.IsNullOrEmpty(reading.DeviceKey)) {
                 if (!String.IsNullOrEmpty(DeviceKey)) reading.Name = State.Name;
             } else if (reading.DeviceKey != DeviceKey || String.IsNullOrEmpty(reading.DeviceKey)) {
                 DeviceKey = reading.DeviceKey;
@@ -143,6 +148,7 @@ namespace PeripheralBattery {
             State = reading;
             if (reading.Percent.HasValue) {
                 LastPercent = reading.Percent;
+                LastEstimated = reading.Estimated;
                 LastSeen = reading.CheckedAt;
             }
         }
@@ -291,7 +297,7 @@ namespace PeripheralBattery {
             view.Record(state);
             displayedExpired = view.Expired;
 
-            string value=view.DisplayPercent.HasValue?(state.Estimated && !view.Stale?"约 ":"")+view.DisplayPercent+"%":"未读到电量";
+            string value=view.DisplayPercent.HasValue?(view.LastEstimated?"约 ":"")+view.DisplayPercent+"%":"未读到电量";
             string hint=settings.Label+" · "+state.Name+" · "+value;
             bool charging=state.Charging==true && !displayedExpired;
             if(view.Stale) hint+="（"+(view.LastPercent.HasValue?"上次读数 "+SampleAge.Label(view.LastSeen)+"，":"")+view.UnavailableReason+"）";
@@ -315,7 +321,7 @@ namespace PeripheralBattery {
                 var snapshot=new {updatedAt=DateTime.Now.ToString("o"),refreshSeconds=settings.RefreshSeconds,autostart=Startup.Enabled,display=display.Describe(),
                     tray=ActiveIcon.Visible?new[]{TrayDiagnostics.Inspect(ActiveIcon)}:new object[0],
                     devices=new[]{new {kind=view.State.Kind,name=view.State.Name,percent=view.Expired?null:view.State.Percent,lastPercent=view.LastPercent,
-                        checkedAt=view.State.CheckedAt.ToString("o"),stale=view.Stale,charging=view.Expired?null:view.State.Charging,estimated=view.State.Estimated,connection=view.State.Connection,detail=view.UnavailableReason,deviceKey=view.Expired?null:view.DeviceKey,
+                        checkedAt=view.State.CheckedAt.ToString("o"),stale=view.Stale,charging=view.Expired?null:view.State.Charging,estimated=view.LastEstimated,connection=view.State.Connection,detail=view.UnavailableReason,deviceKey=view.Expired||view.State.ReceiverOnly?null:view.DeviceKey,
                         lastSeen=view.LastSeen==DateTime.MinValue?null:view.LastSeen.ToString("o"),trayTooltip=ActiveIcon.Text}}};
                 WriteSnapshot(settings.StatusPath,new JavaScriptSerializer().Serialize(snapshot));
             } catch(IOException){} catch(UnauthorizedAccessException){}
@@ -344,7 +350,7 @@ namespace PeripheralBattery {
             if(previous==null || !previous.lastPercent.HasValue || String.IsNullOrEmpty(previous.deviceKey))return;
             DateTime seen;if(!DateTime.TryParse(previous.lastSeen,out seen) || seen>DateTime.Now.AddSeconds(5))return;
             view.DeviceKey=previous.deviceKey;
-            view.LastPercent=previous.lastPercent;view.LastSeen=seen;
+            view.LastEstimated=previous.estimated;view.LastPercent=previous.lastPercent;view.LastSeen=seen;
             view.State.Name=previous.name;
 
         }

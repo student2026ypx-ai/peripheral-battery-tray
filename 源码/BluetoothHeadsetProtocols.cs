@@ -42,7 +42,17 @@ namespace PeripheralBattery {
                 if (marker > 0 && text.Length-marker == 6 && text.Substring(marker+1,4).All(Uri.IsHexDigit))
                     text = text.Substring(0,marker);
             }
-            return new string(text.Where(Char.IsLetterOrDigit).Select(Char.ToLowerInvariant).ToArray());
+            string model = new string(text.Where(Char.IsLetterOrDigit).Select(Char.ToLowerInvariant).ToArray());
+            if (ListedModels.Contains(model)) return model;
+            // Only relax owner prefixes on passive Apple broadcasts.
+            foreach (string marker in new[]{"的","'s ","’s "}) {
+                int index = text.LastIndexOf(marker,StringComparison.OrdinalIgnoreCase);
+                if (index <= 0) continue;
+                string suffix = new string(text.Substring(index+marker.Length).Where(Char.IsLetterOrDigit)
+                    .Select(Char.ToLowerInvariant).ToArray());
+                if (suffix.StartsWith("airpods",StringComparison.Ordinal) && ListedModels.Contains(suffix)) return suffix;
+            }
+            return model;
         }
 
         internal static bool IsListed(string name) { return ListedModels.Contains(Normalize(name)); }
@@ -69,7 +79,7 @@ namespace PeripheralBattery {
 
         static BatteryState Copy(BatteryState state) {
             return state == null ? null : new BatteryState {
-                Percent=state.Percent, Charging=state.Charging, Estimated=state.Estimated, Detail=state.Detail
+                CheckedAt=state.CheckedAt, Percent=state.Percent, Charging=state.Charging, Estimated=state.Estimated, Detail=state.Detail
             };
         }
 
